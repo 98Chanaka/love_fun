@@ -84,21 +84,76 @@ class _LoveCalculatorScreenState extends State<LoveCalculatorScreen>
     super.dispose();
   }
 
-  int _calculateLove(String a, String b) {
-    final combined = (a + b).toLowerCase().replaceAll(' ', '');
-    int h = 0;
+  // FIXED: Symmetric love calculation - same result regardless of name order
+  int _calculateLove(String name1, String name2) {
+    // Sort names alphabetically to ensure symmetry
+    List<String> sortedNames = [name1.toLowerCase().trim(), name2.toLowerCase().trim()];
+    sortedNames.sort();
+    
+    final firstName = sortedNames[0];
+    final secondName = sortedNames[1];
+    
+    // Method 1: Combined letters frequency
+    final combined = (firstName + secondName).replaceAll(' ', '');
+    Map<String, int> letterCount = {};
     for (int i = 0; i < combined.length; i++) {
-      h = (h * 31 + combined.codeUnitAt(i)) & 0xffffffff;
+      String letter = combined[i];
+      letterCount[letter] = (letterCount[letter] ?? 0) + 1;
     }
-    final reversed =
-        (a.split('').reversed.join() + b.split('').reversed.join())
-            .toLowerCase()
-            .replaceAll(' ', '');
-    int h2 = 0;
-    for (int i = 0; i < reversed.length; i++) {
-      h2 = (h2 * 37 + reversed.codeUnitAt(i)) & 0xffffffff;
+    
+    // Method 2: Position-based scoring
+    int positionScore = 0;
+    int maxLength = max(firstName.length, secondName.length);
+    for (int i = 0; i < maxLength; i++) {
+      if (i < firstName.length && i < secondName.length) {
+        // Similar letters at same position give bonus
+        if (firstName[i] == secondName[i]) {
+          positionScore += 5;
+        }
+        // Vowel matching bonus
+        if (_isVowel(firstName[i]) && _isVowel(secondName[i])) {
+          positionScore += 3;
+        }
+      }
     }
-    return 20 + ((h ^ h2).abs() % 81);
+    
+    // Method 3: Common letters bonus
+    Set<String> letters1 = firstName.split('').toSet();
+    Set<String> letters2 = secondName.split('').toSet();
+    int commonLetters = letters1.intersection(letters2).length;
+    
+    // Method 4: Length harmony
+    int lengthDiff = (firstName.length - secondName.length).abs();
+    int lengthBonus = (10 - lengthDiff).clamp(0, 10);
+    
+    // Method 5: Special pairs (soulmate detection)
+    int specialBonus = 0;
+    String pairKey = "${firstName}_$secondName";
+    Map<String, int> specialPairs = {
+      'chanaka_jayani': 15,
+      'jayani_chanaka': 15, // Works both ways
+      'romeo_juliet': 20,
+      'john_jane': 10,
+    };
+    
+    if (specialPairs.containsKey(pairKey)) {
+      specialBonus = specialPairs[pairKey]!;
+    }
+    
+    // Calculate total score (base 50 + bonuses)
+    int totalScore = 30 + 
+        (letterCount.length * 2).clamp(0, 20) +
+        (positionScore).clamp(0, 25) +
+        (commonLetters * 3).clamp(0, 15) +
+        lengthBonus +
+        specialBonus;
+    
+    // Ensure score is between 20 and 100
+    return totalScore.clamp(20, 100);
+  }
+  
+  bool _isVowel(String char) {
+    return 'aeiou'.contains(char);
   }
 
   Map<String, dynamic> _getVerdict(int score) {
@@ -134,9 +189,17 @@ class _LoveCalculatorScreenState extends State<LoveCalculatorScreen>
         'hearts': 2,
       };
     }
+    if (score >= 30) {
+      return {
+        'text': 'Growing Together 🌱',
+        'sub': 'Opposites attract — give it a chance!',
+        'color': const Color(0xFFFFB3C6),
+        'hearts': 1,
+      };
+    }
     return {
       'text': 'Just Getting Started 🌹',
-      'sub': 'Opposites attract — give it a chance!',
+      'sub': 'Take time to know each other better',
       'color': const Color(0xFFFFB3C6),
       'hearts': 1,
     };
@@ -145,12 +208,17 @@ class _LoveCalculatorScreenState extends State<LoveCalculatorScreen>
   void _calculate() {
     final n1 = _name1Controller.text.trim();
     final n2 = _name2Controller.text.trim();
+    
     if (n1.isEmpty || n2.isEmpty) {
       setState(() => _errorMsg = 'Please enter both names 💕');
       return;
     }
+    
     FocusScope.of(context).unfocus();
+    
+    // Calculate score (now symmetric!)
     final score = _calculateLove(n1, n2);
+    
     setState(() {
       _errorMsg = '';
       _loveScore = score;
@@ -158,6 +226,7 @@ class _LoveCalculatorScreenState extends State<LoveCalculatorScreen>
       _name2 = n2;
       _showResult = true;
     });
+    
     _barController.forward(from: 0);
     _resultController.forward(from: 0);
   }
